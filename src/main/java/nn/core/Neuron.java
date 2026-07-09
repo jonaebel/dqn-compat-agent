@@ -1,5 +1,4 @@
 package nn.core;
-
 import java.util.Random;
 
 /*

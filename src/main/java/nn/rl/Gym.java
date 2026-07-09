@@ -209,7 +209,7 @@ public class Gym {
             double targetQ    = t.done() ? t.reward() : t.reward() + gamma * maxNextQ;
             double[] targets  = qValues.clone();
             targets[t.action()] = targetQ;
-            agent.train(t.state(), targets, lr, huber);
+            agent.train(new double[][]{t.state()}, new double[][]{targets}, lr, huber);
         }
     }
 
