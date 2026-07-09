@@ -1,8 +1,18 @@
 package nn.core;
 
+import nn.core.Layer;
 import nn.math.Matrix;
 import nn.math.activationFunctions.ActivationFunction;
 import nn.math.lossFunctions.LossFunction;
+
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
 
 public class NeuronalNetwork {
 
@@ -17,34 +27,38 @@ public class NeuronalNetwork {
         }
     }
 
-    public double[] feed_forward(double [] inputs) {
-        Matrix result = new Matrix(new double[][]{inputs}); // 1 * inputs
-
-        //    double[] results = inputs;
+    public double[][] feed_forward(double[][] inputs) {
+        Matrix result = new Matrix(inputs);
         for(Layer layer : network) result = layer.feed_forward(result);
-        return result.getValues()[0]; // 1 * inputs
+        return result.getValues();
     }
 
-    public void train(double[] inputs, double[] targets, double lr, LossFunction loss_function) {
+    /** Single-sample inference (e.g. live decision-making outside training). */
+    public double[] feed_forward(double[] inputs) {
+        return feed_forward(new double[][]{inputs})[0];
+    }
+
+    public void train(double[][] inputs, double[][] targets, double lr, LossFunction loss_function) {
+        train(inputs, targets, lr, loss_function, 0.0);
+    }
+
+    public void train(double[][] inputs, double[][] targets, double lr, LossFunction loss_function, double weightDecay) {
 
         // 1. Forward pass
         //double[] prediction = feed_forward(inputs);
-        Matrix prediction = new Matrix(new double[][]{inputs});
+        Matrix prediction = new Matrix(inputs);
         for(Layer layer : network) prediction = layer.feed_forward(prediction);
         // richtiges Ergebnis
-        Matrix actualMatrix = new Matrix(new double[][]{targets});
+        Matrix gradients = loss_function.gradient(prediction,new Matrix(targets));
 
         // 2. Gradientenberechnung sind ableitungen von Losses
         // Jedes Neuron hat ein eingen Gradient
 
-        Matrix gradients = loss_function.gradient(prediction, actualMatrix);
-
         // double[] gradients = crossEntropyLossDerivative(prediction, actual);
 
         // 3. Gewichte updaten:
-        for(int i = network.length-1; i >= 0; i--) {
-            gradients = network[i].backpropagation(gradients, lr);
-        }
+        for(int i = network.length-1; i >= 0; i--) gradients = network[i].backpropagation(gradients, lr, weightDecay);
+
 
 
     }
@@ -69,6 +83,33 @@ public class NeuronalNetwork {
             network[i].copy_weights_from(source.network[i]);
         }
 
+
+    }
+    public void soft_update_from(NeuronalNetwork source, double tau) {
+        for(int i = 0; i < network.length; i++) {
+            network[i].soft_update_from(source.network[i], tau);
+        }
+    }
+    public void save(String path) throws IOException {
+        try (DataOutputStream dos = new DataOutputStream(new BufferedOutputStream(new FileOutputStream(path)))) {
+            dos.writeInt(network.length);
+            for (Layer layer : network)
+                layer.save(dos);
+        }
+    }
+
+    public void load_weights(String path) throws IOException {
+        load_weights(new FileInputStream(path));
+    }
+
+    /** Loads weights from any stream, e.g. a classpath resource inside the shipped JAR. */
+    public void load_weights(InputStream in) throws IOException {
+        try (DataInputStream dis = new DataInputStream(new BufferedInputStream(in))) {
+            int n = dis.readInt();
+            if (n != network.length) throw new IOException("Layer count mismatch");
+            for (Layer layer : network)
+                layer.load(dis);
+        }
     }
 
 
